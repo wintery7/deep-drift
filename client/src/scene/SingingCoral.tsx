@@ -25,7 +25,7 @@ import { network, onRemoteNote } from "../net/network.ts";
  */
 
 /** 무리의 자리 [x, z, 바라보는 방향] — 동굴·잠든 빛과 겹치지 않게 */
-const CHOIRS: [number, number, number][] = [
+export const CHOIRS: [number, number, number][] = [
   [12, 20, 0.6],
   [-26, 4, 2.4],
   [26, -26, -1.2],
@@ -35,7 +35,7 @@ const CHOIRS: [number, number, number][] = [
 /** 무리마다 음역을 조금씩 다르게 */
 const OCTAVE = [1, 0.5, 2, 1, 0.5];
 const SCALE = [587.33, 523.25, 440.0, 392.0, 349.23, 293.66]; // 짧은 관이 높은 음
-const COLORS = ["#4fb8ff", "#9a78ff", "#ff74b8", "#3fd8b0", "#ffb860"];
+export const COLORS = ["#4fb8ff", "#9a78ff", "#ff74b8", "#3fd8b0", "#ffb860"];
 const HINT_KEY = "deep-drift:coral-hint";
 
 const ENTER = 1.2;

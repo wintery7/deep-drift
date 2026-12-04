@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CanvasTexture, LinearFilter, SRGBColorSpace, SpriteMaterial, type Group, type Sprite } from "three";
 import { runtime } from "../game/runtime.ts";
+import { network } from "../net/network.ts";
 
 const W = 512;
 const H = 112;
@@ -15,7 +16,20 @@ const SHOW_FAR = 13;
  * far면 멀리서도 보인다 (함께 술래잡기 중인 상대).
  * 해파리가 기울어도 흔들리지 않도록 회전을 따르지 않고 위치만 따라간다.
  */
-export function NameLabel({ target, name, sub, far = false }: { target: RefObject<Group | null>; name: string; sub: string; far?: boolean }) {
+export function NameLabel({
+  target,
+  name,
+  sub,
+  far = false,
+  hiddenRef,
+}: {
+  target: RefObject<Group | null>;
+  name: string;
+  sub: string;
+  far?: boolean;
+  /** 이 원격 해파리가 빛을 끄면(술래잡기 스킬) 이름표도 숨긴다 */
+  hiddenRef?: string;
+}) {
   const sprite = useRef<Sprite>(null);
   const opacity = useRef(0);
 
@@ -69,8 +83,9 @@ export function NameLabel({ target, name, sub, far = false }: { target: RefObjec
     const d = g.position.distanceTo(runtime.pos);
     const near = far ? 40 : SHOW_NEAR;
     const fade = far ? 60 : SHOW_FAR;
-    const want = d < near ? 1 : d > fade ? 0 : 1 - (d - near) / (fade - near);
-    opacity.current += (want - opacity.current) * (1 - Math.exp(-3 * dt));
+    const hidden = hiddenRef !== undefined && !!network.remotes.get(hiddenRef)?.hidden;
+    const want = hidden ? 0 : d < near ? 1 : d > fade ? 0 : 1 - (d - near) / (fade - near);
+    opacity.current += (want - opacity.current) * (1 - Math.exp(-(hidden ? 12 : 3) * dt));
     material.opacity = opacity.current * 0.85;
     s.visible = name !== "" && opacity.current > 0.01;
   });

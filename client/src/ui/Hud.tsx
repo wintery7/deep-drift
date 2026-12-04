@@ -3,6 +3,10 @@ import { exitOcean, glow, invite, setPaused, toast } from "../game/actions.ts";
 import { setState, useGame } from "../game/store.ts";
 import { josa } from "../../../shared/names.ts";
 import { ControlsGuide, SoundControls } from "./SoundControls.tsx";
+import { TouchControls } from "./TouchControls.tsx";
+import { Minimap } from "./Minimap.tsx";
+import { SkillButton } from "./SkillButton.tsx";
+import { beaconLayer } from "../scene/Beacons.tsx";
 
 /** 술래잡기 중일 때만 보이는 작은 표시 — 남은 시간과 내 역할 */
 function TagStatus() {
@@ -45,10 +49,30 @@ function Presence() {
   );
 }
 
+/** 화면 표시 설정 — 미니맵, 멀리 있는 해파리 표시 */
+function DisplayControls() {
+  const markers = useGame((s) => s.markers);
+  const minimap = useGame((s) => s.minimap);
+  return (
+    <div className="display-toggles">
+      <label className="toggle">
+        <input type="checkbox" checked={minimap} onChange={(e) => setState({ minimap: e.target.checked })} />
+        <span>미니맵</span>
+      </label>
+      <label className="toggle">
+        <input type="checkbox" checked={markers} onChange={(e) => setState({ markers: e.target.checked })} />
+        <span>멀리 있는 해파리 표시</span>
+      </label>
+    </div>
+  );
+}
+
 export function Hud() {
   const paused = useGame((s) => s.paused);
   const muted = useGame((s) => s.muted);
   const ambientVol = useGame((s) => s.ambientVol);
+  const touch = useGame((s) => s.touch);
+  const minimap = useGame((s) => s.minimap);
   const [guideFaded, setGuideFaded] = useState(false);
 
   // 조작 안내는 잠시 뒤 스스로 흐려진다.
@@ -65,11 +89,24 @@ export function Hud() {
 
   return (
     <>
+      <div
+        className="beacons"
+        ref={(el) => {
+          beaconLayer.el = el;
+        }}
+        aria-hidden
+      />
       <div className="hud">
         <Presence />
         <TagStatus />
+        {!touch && (
+          <div className="hud__skill">
+            <SkillButton variant="chip" />
+          </div>
+        )}
+        {minimap && <Minimap />}
         <div className="hud__actions">
-          <label className="hud__volume" title="환경음 볼륨">
+          <label className="hud__volume chip--desk" title="환경음 볼륨">
             <span className="sr-only">환경음 볼륨</span>
             <input
               type="range"
@@ -80,10 +117,10 @@ export function Hud() {
               disabled={muted}
             />
           </label>
-          <button type="button" className="chip" onClick={() => setState({ muted: !muted })} aria-pressed={muted}>
+          <button type="button" className="chip chip--desk" onClick={() => setState({ muted: !muted })} aria-pressed={muted}>
             {muted ? "소리 켜기" : "소리 끄기"}
           </button>
-          <button type="button" className="chip" onClick={glow} title="빛으로 인사 (E)">
+          <button type="button" className="chip chip--desk" onClick={glow} title="빛으로 인사 (E)">
             인사
           </button>
           <button type="button" className="chip" onClick={() => void invite()} title="같은 바다에서 만날 수 있는 링크를 복사합니다">
@@ -92,14 +129,17 @@ export function Hud() {
           <button type="button" className="chip" onClick={() => setPaused(true)}>
             설정
           </button>
-          <button type="button" className="chip" onClick={exitOcean}>
+          <button type="button" className="chip chip--desk" onClick={exitOcean}>
             나가기
           </button>
         </div>
-        <div className={`hud__guide ${guideFaded ? "is-faded" : ""}`}>
-          <ControlsGuide />
-        </div>
+        {!touch && (
+          <div className={`hud__guide ${guideFaded ? "is-faded" : ""}`}>
+            <ControlsGuide />
+          </div>
+        )}
       </div>
+      {touch && !paused && <TouchControls />}
 
       {paused && (
         <div className="overlay" onClick={() => setPaused(false)}>
@@ -107,6 +147,7 @@ export function Hud() {
             <h2>잠시 쉬는 중</h2>
             <p className="overlay__note">바다는 계속 흐르고 있어요. 준비되면 돌아오세요.</p>
             <SoundControls />
+            <DisplayControls />
             <hr />
             <ControlsGuide />
             <div className="overlay__buttons">

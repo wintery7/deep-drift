@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Beacons } from "./Beacons.tsx";
 import { AdaptiveQuality, QUALITY_DPR, QUALITY_MSAA, initialQuality } from "./AdaptiveQuality.tsx";
 import { Cave } from "./Cave.tsx";
 import { Environment } from "./Environment.tsx";
@@ -55,6 +56,7 @@ export function OceanScene() {
       <PlayerRig />
       <RemotePlayers />
       <TagDirector />
+      <Beacons />
       <EffectComposer multisampling={QUALITY_MSAA[quality]}>
         <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.42} luminanceSmoothing={0.35} radius={0.75} />
         <Vignette eskil={false} offset={0.22} darkness={0.62} />

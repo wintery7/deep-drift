@@ -18,6 +18,9 @@ function hintSeen(): boolean {
   }
 }
 
+/** 스킬을 쓰는 방법 — 터치 화면이면 버튼, 아니면 Q */
+const SKILL_KEY = () => (getState().touch ? "스킬 버튼으로" : "Q로");
+
 const nameOf = (id: string) => network.remotes.get(id)?.name || "누군가";
 
 /**
@@ -66,11 +69,12 @@ export function TagDirector() {
       if (ocean.tagWith) {
         const name = nameOf(ocean.tagWith);
         setState({ tag: ocean.it ? "it" : "runner", tagPartner: name, tagEndsAt: Date.now() + TAG.durationMs });
+        runtime.skillReadyAt = 0;
         toast(
           ocean.it
-            ? `술래잡기 시작! 내가 술래예요. 술래는 조금 더 빨라요. ${name}에게 닿으면 넘겨줘요.`
-            : `술래잡기 시작! ${name}${josa(name, "이", "가")} 술래예요. 도망쳐요!`,
-          6000,
+            ? `술래잡기 시작! 내가 술래예요. ${name}에게 닿으면 넘겨줘요. ${SKILL_KEY()} 돌진!`
+            : `술래잡기 시작! ${name}${josa(name, "이", "가")} 술래예요. 도망쳐요! ${SKILL_KEY()} 빛을 끄고 숨을 수 있어요.`,
+          7000,
         );
         audio.tok(true);
       } else if (s.with) {
@@ -82,7 +86,11 @@ export function TagDirector() {
     } else if (ocean.tagWith && ocean.it !== s.it) {
       s.it = ocean.it;
       setState({ tag: ocean.it ? "it" : "runner" });
-      toast(ocean.it ? "잡혔어요! 이제 내가 술래예요. 조금 더 빨라졌어요." : "잡았다! 이제 도망쳐요.", 2500);
+      // 역할이 바뀌면 새 역할의 스킬을 곧바로 쓸 수 있다 (서버도 같은 규칙)
+      runtime.skillReadyAt = 0;
+      runtime.dashUntil = Math.min(runtime.dashUntil, performance.now());
+      runtime.hidePredictedAt = -1e9;
+      toast(ocean.it ? "잡혔어요! 이제 내가 술래예요. 돌진으로 따라잡아요." : "잡았다! 이제 도망쳐요. 빛을 끄고 숨어 봐요.", 2500);
       audio.tok();
     }
     runtime.it = !!ocean.tagWith && ocean.it;

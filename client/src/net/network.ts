@@ -1,5 +1,5 @@
 import { Client, type Room } from "colyseus.js";
-import { MSG_GLOW, MSG_MOVE, MSG_NOTE, MSG_REST, PUBLIC_SEA, type MoveMessage } from "../../../shared/world.ts";
+import { MSG_GLOW, MSG_MOVE, MSG_NOTE, MSG_REST, MSG_SKILL, PUBLIC_SEA, type MoveMessage } from "../../../shared/world.ts";
 import { josa } from "../../../shared/names.ts";
 import { runtime } from "../game/runtime.ts";
 import { getState, setState } from "../game/store.ts";
@@ -32,6 +32,9 @@ export interface RemoteJelly {
   tagWith: string;
   /** 술래인가 */
   it: boolean;
+  /** 술래잡기 스킬: 돌진 중 · 빛을 끈 중 */
+  dashing: boolean;
+  hidden: boolean;
   /** 스냅샷 시각은 보낸 쪽 시계 기준. 내 시계 - offset = 보낸 쪽 시계 */
   offset: number | null;
   lastT: number;
@@ -55,6 +58,8 @@ interface JellyLike {
   inviteTo?: string;
   tagWith?: string;
   it?: boolean;
+  dashing?: boolean;
+  hidden?: boolean;
 }
 interface OceanStateLike {
   players: { forEach(cb: (p: JellyLike, id: string) => void): void };
@@ -79,6 +84,8 @@ export const ocean = {
   inviteTo: "",
   tagWith: "",
   it: false,
+  /** 내가 빛을 끈 중인가 (서버가 정한 값) */
+  hidden: false,
 };
 
 type NoteListener = (i: number) => void;
@@ -161,6 +168,7 @@ class Network {
     ocean.inviteTo = "";
     ocean.tagWith = "";
     ocean.it = false;
+    ocean.hidden = false;
     setState({ net: "offline" });
   }
 
@@ -179,6 +187,15 @@ class Network {
     if (!this.room) return;
     try {
       this.room.send(MSG_NOTE, { i });
+    } catch {
+      /* noop */
+    }
+  }
+
+  sendSkill() {
+    if (!this.room) return;
+    try {
+      this.room.send(MSG_SKILL);
     } catch {
       /* noop */
     }
@@ -309,12 +326,14 @@ class Network {
         ocean.inviteTo = p.inviteTo ?? "";
         ocean.tagWith = p.tagWith ?? "";
         ocean.it = p.it ?? false;
-        // 처음 입장할 때만 서버가 정해 준 자리에서 시작한다.
+        ocean.hidden = p.hidden ?? false;
+        // 처음 입장할 때만 서버가 정해 준 자리(출발점)에서 시작한다.
         if (!this.spawned) {
           this.spawned = true;
           runtime.pos.set(p.x, p.y, p.z);
           runtime.vel.set(0, 0, 0);
           runtime.yaw = p.yaw;
+          runtime.spawns++;
         }
         return;
       }
@@ -332,6 +351,8 @@ class Network {
           inviteTo: p.inviteTo ?? "",
           tagWith: p.tagWith ?? "",
           it: p.it ?? false,
+          dashing: p.dashing ?? false,
+          hidden: p.hidden ?? false,
           offset: null,
           lastT: -1,
           buffer: [],
@@ -349,6 +370,8 @@ class Network {
       r.inviteTo = p.inviteTo ?? "";
       r.tagWith = p.tagWith ?? "";
       r.it = p.it ?? false;
+      r.dashing = p.dashing ?? false;
+      r.hidden = p.hidden ?? false;
       // 새로 움직인 값이 있을 때만 쌓는다. (다른 사람의 변화로 온 상태에 같은 위치가 겹치면 멈칫거린다)
       const sentAt = typeof p.t === "number" && p.t > 0 ? p.t : null;
       if (sentAt !== null) {

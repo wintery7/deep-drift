@@ -35,7 +35,61 @@ export function SoundControls() {
   );
 }
 
+/** 휴대폰·태블릿용 안내 */
+function TouchGuide() {
+  return (
+    <ul className="keys">
+      <li>
+        <span className="keys__caps">
+          <kbd>왼쪽 아래 끌기</kbd>
+        </span>
+        <span>유영</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>화면 끌기</kbd>
+        </span>
+        <span>둘러보기</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>▲</kbd>
+          <kbd>▼</kbd>
+        </span>
+        <span>떠오르기 · 가라앉기</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>인사</kbd>
+        </span>
+        <span>빛으로 인사</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>인사</kbd>
+          <kbd>인사</kbd>
+        </span>
+        <span>곁의 해파리와 술래잡기</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>스킬</kbd>
+        </span>
+        <span>술래잡기 중 돌진 · 빛 끄기</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>설정</kbd>
+        </span>
+        <span>소리 · 쉬기 · 나가기</span>
+      </li>
+    </ul>
+  );
+}
+
 export function ControlsGuide() {
+  const touch = useGame((s) => s.touch);
+  if (touch) return <TouchGuide />;
   return (
     <ul className="keys">
       <li>
@@ -71,6 +125,12 @@ export function ControlsGuide() {
           <kbd>E</kbd>
         </span>
         <span>곁의 해파리와 술래잡기</span>
+      </li>
+      <li>
+        <span className="keys__caps">
+          <kbd>Q</kbd>
+        </span>
+        <span>술래잡기 중 돌진 · 빛 끄기</span>
       </li>
       <li>
         <span className="keys__caps">

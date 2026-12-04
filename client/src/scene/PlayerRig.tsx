@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Quaternion, Vector3, type Group } from "three";
+import { Quaternion, Vector3, type Group, type PerspectiveCamera } from "three";
 import { TAG, WORLD, terrainHeight } from "../../../shared/world.ts";
 import { audio } from "../audio/AudioEngine.ts";
 import { addGrowth } from "../game/growth.ts";
 import { readInput } from "../game/input.ts";
 import { clamp, lerpAngle, playerUniform, runtime } from "../game/runtime.ts";
 import { getState, useGame } from "../game/store.ts";
-import { network } from "../net/network.ts";
+import { network, ocean } from "../net/network.ts";
 import { CAVE, caveInsideness, caveResolve, caveSolid } from "./cave.ts";
 import { Jellyfish } from "./Jellyfish.tsx";
 import { Trail } from "./Trail.tsx";
@@ -40,34 +40,43 @@ export function PlayerRig() {
     ready: false,
   });
   const sendTimer = useRef(0);
+  const spawnSeen = useRef(-1);
+  /** 돌진이 끝난 뒤 속도 상한이 부드럽게 돌아오도록 */
+  const speedCap = useRef<number>(WORLD.maxSpeed);
+  const wasDashing = useRef(false);
   const lastBeat = useRef(0);
   const lastEnclosure = useRef(0);
 
-  // 마우스 드래그로 시점을 둘러볼 수 있다 (선택 사항 — 키보드만으로도 충분하다).
+  // 마우스·손가락으로 끌어 시점을 둘러볼 수 있다 (선택 사항 — 키보드만으로도 충분하다).
+  // 터치에서는 조이스틱·버튼이 화면 위의 별도 층이라, 여기에는 둘러보는 손가락만 들어온다.
   useEffect(() => {
     const el = gl.domElement;
-    let dragging = false;
+    let active = -1; // 시점을 잡은 포인터 하나만 따른다 (두 손가락이 닿아도 튀지 않게)
     let lx = 0;
     let ly = 0;
+    let gain = 1;
     const onDown = (e: PointerEvent) => {
       const s = getState();
-      if (s.phase !== "playing" || s.paused) return;
-      dragging = true;
+      if (s.phase !== "playing" || s.paused || active !== -1) return;
+      active = e.pointerId;
       lx = e.clientX;
       ly = e.clientY;
+      // 휴대폰 화면은 좁아서 같은 각도를 돌리려면 조금 더 민감해야 한다
+      gain = e.pointerType === "touch" ? 1.5 : 1;
       el.setPointerCapture(e.pointerId);
     };
     const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
+      if (e.pointerId !== active) return;
       const c = cam.current;
-      c.yaw -= (e.clientX - lx) * 0.005;
-      c.pitch = clamp(c.pitch + (e.clientY - ly) * 0.004, -0.45, 1.1);
+      c.yaw -= (e.clientX - lx) * 0.005 * gain;
+      c.pitch = clamp(c.pitch + (e.clientY - ly) * 0.004 * gain, -0.45, 1.1);
       c.lastDrag = performance.now() / 1000;
       lx = e.clientX;
       ly = e.clientY;
     };
     const onUp = (e: PointerEvent) => {
-      dragging = false;
+      if (e.pointerId !== active) return;
+      active = -1;
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     };
     el.addEventListener("pointerdown", onDown);
@@ -105,6 +114,16 @@ export function PlayerRig() {
     motion.grow += (runtime.growth - motion.grow) * damp(1.5, dt);
     motion.it += ((runtime.it ? 1 : 0) - motion.it) * damp(4, dt);
 
+    // 출발점에 새로 놓이면 카메라를 해파리 뒤로 돌려 앞을 보게 한다
+    if (runtime.spawns !== spawnSeen.current) {
+      spawnSeen.current = runtime.spawns;
+      c.yaw = runtime.yaw + Math.PI;
+    }
+
+    // 빛 끄기(술래잡기 스킬): 내 화면에서는 반쯤 보이게만 흐려진다
+    const hidden = ocean.hidden || (!!ocean.tagWith && performance.now() - runtime.hidePredictedAt < 500);
+    motion.opacity += ((hidden ? 0.32 : 1) - motion.opacity) * damp(hidden ? 8 : 3, dt);
+
     // ---------------- 입력 ----------------
     const input = playing && !s.paused ? readInput() : { forward: 0, strafe: 0, vertical: 0 };
     const sinY = Math.sin(c.yaw);
@@ -124,10 +143,24 @@ export function PlayerRig() {
     runtime.pulse = motion.pulse;
     // 우산을 오므리는 순간에 조금 더 힘차게 나아간다.
     const surge = 0.78 + 0.34 * Math.max(0, Math.sin(motion.pulse));
-    // 술래는 조금 더 빠르다
-    const topSpeed = WORLD.maxSpeed * (runtime.it ? TAG.itSpeedBoost : 1);
-    _target.copy(_wish).multiplyScalar(topSpeed * inputMag * surge);
-    vel.lerp(_target, damp(inputMag > 0 ? 1.5 : 0.65, dt));
+    // 술래는 조금 더 빠르고, 돌진하는 동안은 훨씬 빠르다
+    const baseSpeed = WORLD.maxSpeed * (runtime.it ? TAG.itSpeedBoost : 1);
+    const dashing = playing && performance.now() < runtime.dashUntil;
+    if (dashing) {
+      if (!wasDashing.current) motion.flash = Math.max(motion.flash, 0.6);
+      // 방향키를 누르고 있지 않으면 카메라가 보는 쪽으로 치고 나간다
+      if (inputMag < 0.1) _wish.set(-sinY, 0, -cosY);
+      const dashSpeed = WORLD.maxSpeed * TAG.dashSpeed;
+      _target.copy(_wish).normalize().multiplyScalar(dashSpeed);
+      vel.lerp(_target, damp(12, dt));
+      speedCap.current = dashSpeed;
+    } else {
+      _target.copy(_wish).multiplyScalar(baseSpeed * inputMag * surge);
+      vel.lerp(_target, damp(inputMag > 0 ? 1.5 : 0.65, dt));
+      speedCap.current += (baseSpeed - speedCap.current) * damp(2.5, dt);
+    }
+    wasDashing.current = dashing;
+    const topSpeed = Math.max(baseSpeed, speedCap.current);
 
     if (inputMag > 0.1) {
       const beat = Math.floor((motion.pulse - Math.PI * 0.5) / (Math.PI * 2));
@@ -209,6 +242,15 @@ export function PlayerRig() {
         const rate = 1.3 * Math.min(1, hSpeed / WORLD.maxSpeed) * (0.3 + 0.7 * Math.max(0, align));
         c.yaw = lerpAngle(c.yaw, targetYaw, damp(rate, dt));
       }
+    }
+
+    runtime.camYaw = c.yaw;
+    // 돌진할 때는 시야가 살짝 넓어져 속도감이 난다
+    const persp = camera as PerspectiveCamera;
+    const wantFov = 58 + (dashing ? 12 : 0);
+    if (Math.abs(persp.fov - wantFov) > 0.05) {
+      persp.fov += (wantFov - persp.fov) * damp(dashing ? 10 : 3, dt);
+      persp.updateProjectionMatrix();
     }
 
     const pitch = clamp(c.pitch - clamp(vel.y / WORLD.maxSpeed, -1, 1) * 0.28, -0.6, 1.2);

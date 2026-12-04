@@ -18,6 +18,20 @@ export const WORLD = {
   variants: 4,
 } as const;
 
+/**
+ * 처음 들어오면 모두 여기서 시작한다 — 바다 한가운데, 등불 산호가 갈라져 나가는 자리.
+ * 같은 자리에서 시작하니 막 들어온 사람끼리 바로 만날 수 있다.
+ * 겹치지 않게 jitter 반경 안에서 조금씩만 흩어 놓는다.
+ */
+export const SPAWN = {
+  x: 0,
+  y: -6,
+  z: 0,
+  jitter: 2.5,
+  /** 처음 바라보는 방향 (진행 방향 = (sin yaw, cos yaw)) — 잠든 빛 쪽 */
+  yaw: Math.atan2(40, 30),
+} as const;
+
 /** 해저 지형 높이. 가장자리로 갈수록 솟아올라 그릇 모양의 분지를 만든다. */
 export function terrainHeight(x: number, z: number): number {
   let h =
@@ -41,6 +55,8 @@ export const MSG_GLOW = "glow";
 export const MSG_REST = "rest";
 /** 노래하는 산호를 울렸다 — { i: 관 번호 } */
 export const MSG_NOTE = "note";
+/** 술래잡기 스킬 — 술래는 돌진, 도망치는 쪽은 빛 끄기 */
+export const MSG_SKILL = "skill";
 
 /**
  * 깊은 곳에 잠든 거대한 빛. 두 명 이상이 곁에서 함께 빛으로 인사하면 깨어난다.
@@ -85,6 +101,15 @@ export const TAG = {
   breakDistance: 40,
   /** 쉬는 중이거나 연결이 끊긴 상태가 이만큼 이어지면 끝난다 (잠깐 다른 탭에 다녀오는 건 괜찮다) */
   awayGraceMs: 8000,
+
+  // ---- 스킬 (Q · 터치 버튼). 역할이 바뀌면 곧바로 다시 쓸 수 있다 ----
+  /** 술래의 돌진: 이 시간 동안 최고 속도의 dashSpeed배로 치고 나간다 */
+  dashMs: 700,
+  dashSpeed: 2.3,
+  dashCooldownMs: 5000,
+  /** 도망치는 쪽의 빛 끄기: 이 시간 동안 빛을 꺼서 거의 보이지 않는다 (닿으면 여전히 잡힌다) */
+  hideMs: 3000,
+  hideCooldownMs: 9000,
 } as const;
 
 /** 노래하는 산호: 무리 수 × 무리당 관 수 */

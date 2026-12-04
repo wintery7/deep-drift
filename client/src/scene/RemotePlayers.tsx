@@ -118,6 +118,7 @@ function RemoteJellyfish({ id }: { id: string }) {
     bond: 0,
     glowSeen: -1,
     rest: 0,
+    dashing: false,
   });
   const [sub, setSub] = useState("");
   const [far, setFar] = useState(false);
@@ -148,7 +149,7 @@ function RemoteJellyfish({ id }: { id: string }) {
     const nextSub = invitingMe ? "같이 놀자고 해요 · E 두 번" : r.tagWith && r.it ? "술래" : r.resting ? "쉬는 중" : "";
     if (nextSub !== sub) setSub(nextSub);
     // 함께 술래잡기 중인 상대의 이름은 멀리서도 보인다
-    const nextFar = !!ocean.tagWith && ocean.tagWith === id;
+    const nextFar = !!ocean.tagWith && ocean.tagWith === id && !r.hidden;
     if (nextFar !== far) setFar(nextFar);
     motion.it += ((r.tagWith && r.it ? 1 : 0) - motion.it) * (1 - Math.exp(-4 * dt));
     st.rest += ((r.resting ? 1 : 0) - st.rest) * (1 - Math.exp(-0.8 * dt));
@@ -173,8 +174,12 @@ function RemoteJellyfish({ id }: { id: string }) {
     motion.speed += (_sample.speed - motion.speed) * (1 - Math.exp(-4 * dt));
     motion.pulse += dt * (1.4 + 2.2 * motion.speed) * (1 - 0.55 * st.rest);
     // 새로 들어온 해파리는 서서히 나타나고, 연결이 끊긴 해파리는 흐려진다.
-    const targetOpacity = r.connected ? 1 - 0.2 * st.rest : 0.25;
-    motion.opacity += (targetOpacity - motion.opacity) * (1 - Math.exp(-2 * dt));
+    // 빛을 끈 해파리(술래잡기 스킬)는 거의 보이지 않는다 — 아주 희미한 윤곽만 남는다.
+    const targetOpacity = r.hidden ? 0.05 : r.connected ? 1 - 0.2 * st.rest : 0.25;
+    motion.opacity += (targetOpacity - motion.opacity) * (1 - Math.exp(-(r.hidden ? 9 : 2) * dt));
+    // 돌진하는 순간 번쩍인다
+    if (r.dashing && !st.dashing) motion.flash = Math.max(motion.flash, 0.6);
+    st.dashing = r.dashing;
     motion.grow += (r.growth - motion.grow) * (1 - Math.exp(-1.5 * dt));
 
     // ---------------- 빛으로 건네는 인사 ----------------
@@ -253,7 +258,7 @@ function RemoteJellyfish({ id }: { id: string }) {
         <Jellyfish variant={variant} motion={motion} />
       </group>
       <Trail target={group} motion={motion} variant={variant} />
-      <NameLabel target={group} name={remote?.name ?? ""} sub={sub} far={far} />
+      <NameLabel target={group} name={remote?.name ?? ""} sub={sub} far={far} hiddenRef={id} />
       <points geometry={thread.geometry} material={thread.material} frustumCulled={false} renderOrder={6} />
     </>
   );

@@ -303,6 +303,66 @@ class AudioEngine {
     osc.stop(now + 0.65);
   }
 
+  /** 술래의 돌진 — 물을 가르며 치고 나가는 짧은 쉭 소리와 올라가는 음 */
+  dash() {
+    const ctx = this.ctx;
+    if (!ctx || !this.active || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(260, now);
+    bp.frequency.exponentialRampToValueAtTime(1500, now + 0.25);
+    bp.frequency.exponentialRampToValueAtTime(320, now + 0.75);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.32, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+    src.connect(bp).connect(g).connect(this.sfx);
+    src.start(now, Math.random() * 4);
+    src.stop(now + 0.85);
+
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0, now);
+    og.gain.linearRampToValueAtTime(0.06, now + 0.02);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+    osc.connect(og);
+    og.connect(this.sfx);
+    og.connect(this.sfxReverb);
+    osc.start(now);
+    osc.stop(now + 0.45);
+  }
+
+  /** 빛 끄기 — 촛불이 꺼지듯 내려가며 잦아드는 두 음 */
+  fade() {
+    const ctx = this.ctx;
+    if (!ctx || !this.active || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    [783.99, 523.25].forEach((f, i) => {
+      const t = now + i * 0.12;
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.5);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      osc.connect(g);
+      g.connect(this.sfx);
+      g.connect(this.sfxReverb);
+      osc.start(t);
+      osc.stop(t + 0.75);
+    });
+  }
+
   // ------------------------------------------------------------------
 
   private applyLevels(timeConstant: number) {

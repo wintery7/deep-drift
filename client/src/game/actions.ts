@@ -88,6 +88,37 @@ export function glow() {
 }
 
 // ---------------------------------------------------------------------
+// 술래잡기 스킬 — 술래는 돌진, 도망치는 쪽은 빛 끄기
+// ---------------------------------------------------------------------
+
+let lastSkillHint = 0;
+
+export function castSkill() {
+  const s = getState();
+  if (s.phase !== "playing" || s.paused) return;
+  const now = performance.now();
+  if (!ocean.tagWith) {
+    if (now - lastSkillHint > 8000) {
+      lastSkillHint = now;
+      toast("스킬은 술래잡기 중에만 쓸 수 있어요. 술래는 돌진, 도망칠 때는 빛 끄기.", 4000);
+    }
+    return;
+  }
+  if (now < runtime.skillReadyAt) return;
+  // 결과를 기다리지 않고 바로 반응한다 — 판정(쿨타임·역할)은 서버가 다시 본다
+  if (ocean.it) {
+    runtime.dashUntil = now + TAG.dashMs;
+    runtime.skillReadyAt = now + TAG.dashCooldownMs;
+    audio.dash();
+  } else {
+    runtime.hidePredictedAt = now;
+    runtime.skillReadyAt = now + TAG.hideCooldownMs;
+    audio.fade();
+  }
+  network.sendSkill();
+}
+
+// ---------------------------------------------------------------------
 // 초대 — 링크를 가진 사람끼리만 만나는 바다
 // ---------------------------------------------------------------------
 

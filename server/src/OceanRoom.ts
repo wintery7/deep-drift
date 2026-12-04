@@ -5,7 +5,9 @@ import {
   MSG_MOVE,
   MSG_NOTE,
   MSG_REST,
+  MSG_SKILL,
   SLEEPER,
+  SPAWN,
   SONG_PIPES,
   TAG,
   WAKE_SELF,
@@ -91,6 +93,7 @@ export class OceanRoom extends Room<OceanState> {
       if (!msg) this.awaySince.delete(client.sessionId);
       jelly.resting = msg;
     });
+    this.onMessage(MSG_SKILL, (client) => this.useSkill(client.sessionId));
     this.onMessage("*", () => {});
   }
 
@@ -113,25 +116,30 @@ export class OceanRoom extends Room<OceanState> {
     const nb = o?.nameB;
     jelly.name = composeName(isValidNamePart(na, NAME_FIRST) ? na : ra, isValidNamePart(nb, NAME_SECOND) ? nb : rb);
 
-    // 중심부 근처에 서로 겹치지 않게 흩어 놓는다.
-    let x = 0;
-    let z = 0;
+    // 모두 같은 출발점에서 시작한다. 겹치지 않게 그 둘레로 조금씩만 흩어 놓는다.
+    let x: number = SPAWN.x;
+    let z: number = SPAWN.z;
+    let bestGap = -1;
     for (let attempt = 0; attempt < 12; attempt++) {
       const angle = Math.random() * Math.PI * 2;
-      const dist = 5 + Math.random() * 11;
-      x = Math.cos(angle) * dist;
-      z = Math.sin(angle) * dist;
-      let crowded = false;
+      const dist = attempt === 0 ? Math.random() * 0.5 : Math.random() * SPAWN.jitter;
+      const cx = SPAWN.x + Math.cos(angle) * dist;
+      const cz = SPAWN.z + Math.sin(angle) * dist;
+      let gap = Infinity;
       this.state.players.forEach((p) => {
-        if (Math.hypot(p.x - x, p.z - z) < 5) crowded = true;
+        gap = Math.min(gap, Math.hypot(p.x - cx, p.z - cz));
       });
-      if (!crowded) break;
+      if (gap > bestGap) {
+        bestGap = gap;
+        x = cx;
+        z = cz;
+      }
+      if (gap > 1.6) break;
     }
     jelly.x = x;
     jelly.z = z;
-    jelly.y = -6 + Math.random() * 5;
-    // 중심을 바라보며 등장한다 (진행 방향 = (sin yaw, cos yaw))
-    jelly.yaw = Math.atan2(-x, -z);
+    jelly.y = Math.max(SPAWN.y + (Math.random() - 0.5), terrainHeight(x, z) + WORLD.floorClearance + 2);
+    jelly.yaw = SPAWN.yaw;
 
     this.state.players.set(client.sessionId, jelly);
     const now = Date.now();
@@ -164,6 +172,9 @@ export class OceanRoom extends Room<OceanState> {
     this.tagStartedAt.delete(client.sessionId);
     this.tagPassedAt.delete(client.sessionId);
     this.awaySince.delete(client.sessionId);
+    this.dashUntil.delete(client.sessionId);
+    this.hideUntil.delete(client.sessionId);
+    this.skillReadyAt.delete(client.sessionId);
   }
 
   /** 잠든 빛 곁에서 인사가 건네졌다. 최근에 함께 인사한 사람이 둘 이상이면 깨어난다. */
@@ -192,6 +203,38 @@ export class OceanRoom extends Room<OceanState> {
   private awaySince = new Map<string, number>();
   private tagStartedAt = new Map<string, number>();
   private tagPassedAt = new Map<string, number>();
+
+  private dashUntil = new Map<string, number>();
+  private hideUntil = new Map<string, number>();
+  /** 스킬을 다시 쓸 수 있는 시각 — 쿨타임 표시는 클라이언트가 같은 값으로 스스로 센다 */
+  private skillReadyAt = new Map<string, number>();
+
+  /** 술래잡기 스킬 — 술래는 돌진, 도망치는 쪽은 빛 끄기. 놀이 중에만, 쿨타임이 지났을 때만 쓸 수 있다. */
+  private useSkill(id: string) {
+    const p = this.state.players.get(id);
+    if (!p || !p.tagWith || !p.connected || p.resting) return;
+    const now = Date.now();
+    // 왕복 지연만큼은 너그럽게 본다 (클라이언트도 같은 쿨타임을 세고 있다)
+    if (now < (this.skillReadyAt.get(id) ?? 0) - 250) return;
+    if (p.it) {
+      p.dashing = true;
+      this.dashUntil.set(id, now + TAG.dashMs);
+      this.skillReadyAt.set(id, now + TAG.dashCooldownMs);
+    } else {
+      p.hidden = true;
+      this.hideUntil.set(id, now + TAG.hideMs);
+      this.skillReadyAt.set(id, now + TAG.hideCooldownMs);
+    }
+  }
+
+  /** 진행 중인 스킬을 끝내고 곧바로 다시 쓸 수 있게 한다.
+   *  dashUntil은 남겨 둔다 — 돌진으로 잡은 직후에도 감속하는 동안은 이동 검증이 너그러워야 한다. */
+  private resetSkill(id: string, p: Jelly) {
+    p.dashing = false;
+    p.hidden = false;
+    this.hideUntil.delete(id);
+    this.skillReadyAt.delete(id);
+  }
 
   private distance(a: Jelly, b: Jelly) {
     return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -235,6 +278,7 @@ export class OceanRoom extends Room<OceanState> {
     for (const id of [a, b]) {
       this.tagStartedAt.set(id, now);
       this.tagPassedAt.set(id, now);
+      this.resetSkill(id, this.state.players.get(id)!);
     }
   }
 
@@ -242,12 +286,18 @@ export class OceanRoom extends Room<OceanState> {
     if (!p) return;
     p.tagWith = "";
     p.it = false;
+    p.dashing = false;
+    p.hidden = false;
   }
 
   private tickTag() {
     const now = Date.now();
     const players = this.state.players;
     players.forEach((p, id) => {
+      // 스킬이 끝날 때가 되면 끈다
+      if (p.dashing && now >= (this.dashUntil.get(id) ?? 0)) p.dashing = false;
+      if (p.hidden && now >= (this.hideUntil.get(id) ?? 0)) p.hidden = false;
+
       // 청: 시간이 지나거나, 멀어지거나, 상대가 다른 놀이를 시작하면 사라진다
       if (p.inviteTo) {
         const t = players.get(p.inviteTo);
@@ -289,6 +339,9 @@ export class OceanRoom extends Room<OceanState> {
         q.it = !q.it;
         this.tagPassedAt.set(id, now);
         this.tagPassedAt.set(p.tagWith, now);
+        // 역할이 바뀌면 진행 중인 스킬은 끝나고, 새 역할의 스킬을 곧바로 쓸 수 있다
+        this.resetSkill(id, p);
+        this.resetSkill(p.tagWith, q);
       }
     });
   }
@@ -327,8 +380,10 @@ export class OceanRoom extends Room<OceanState> {
     // --- 이동 속도 검증: 지난 메시지 이후 갈 수 있는 거리까지만 인정 ---
     const dt = clamp((now - meta.lastMoveAt) / 1000, 0, 0.5);
     meta.lastMoveAt = now;
-    // 1.5배 여유: 맥동할 때의 추진, 네트워크 지연, 술래의 속도 보너스(TAG.itSpeedBoost)를 모두 덮는다
-    const maxDist = WORLD.maxSpeed * 1.5 * dt + 0.4;
+    // 1.5배 여유: 맥동할 때의 추진, 네트워크 지연, 술래의 속도 보너스(TAG.itSpeedBoost)를 모두 덮는다.
+    // 돌진 중(과 끝난 직후 감속하는 동안)에는 돌진 속도만큼 더 허용한다.
+    const dashing = now < (this.dashUntil.get(client.sessionId) ?? 0) + 600;
+    const maxDist = WORLD.maxSpeed * (dashing ? TAG.dashSpeed * 1.35 : 1.5) * dt + 0.4;
 
     let dx = m.x - jelly.x;
     let dy = m.y - jelly.y;

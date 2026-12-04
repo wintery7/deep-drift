@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { PUBLIC_SEA, WORLD, isValidSea } from "../../../shared/world.ts";
+import { detectTouch } from "./input.ts";
 import { NAME_FIRST, NAME_SECOND, isValidNamePart, randomNameParts } from "../../../shared/names.ts";
 
 export type Phase = "menu" | "playing";
@@ -31,6 +32,12 @@ export interface GameState {
   tagPartner: string;
   /** 술래잡기가 끝나는 시각 (Date.now 기준) */
   tagEndsAt: number;
+  /** 터치 화면이면 가상 조이스틱과 터치용 안내를 보인다 */
+  touch: boolean;
+  /** 멀리 있는 해파리의 위치 표시 */
+  markers: boolean;
+  /** 미니맵 */
+  minimap: boolean;
 }
 
 const STORAGE_KEY = "deep-drift:prefs";
@@ -44,6 +51,8 @@ function loadPrefs(): Partial<GameState> {
     if (typeof p.ambientVol === "number") out.ambientVol = Math.min(1, Math.max(0, p.ambientVol));
     if (typeof p.sfxVol === "number") out.sfxVol = Math.min(1, Math.max(0, p.sfxVol));
     if (typeof p.muted === "boolean") out.muted = p.muted;
+    if (typeof p.markers === "boolean") out.markers = p.markers;
+    if (typeof p.minimap === "boolean") out.minimap = p.minimap;
     if (typeof p.variant === "number" && Number.isInteger(p.variant) && p.variant >= 0 && p.variant < WORLD.variants) {
       out.variant = p.variant;
     }
@@ -86,6 +95,9 @@ let state: GameState = {
   tag: "",
   tagPartner: "",
   tagEndsAt: 0,
+  touch: detectTouch(),
+  markers: true,
+  minimap: true,
   ...loadPrefs(),
 };
 
@@ -93,8 +105,8 @@ const listeners = new Set<() => void>();
 
 function persist() {
   try {
-    const { ambientVol, sfxVol, muted, variant, nameA, nameB } = state;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ambientVol, sfxVol, muted, variant, nameA, nameB }));
+    const { ambientVol, sfxVol, muted, variant, nameA, nameB, markers, minimap } = state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ambientVol, sfxVol, muted, variant, nameA, nameB, markers, minimap }));
   } catch {
     // 저장 불가(사생활 보호 모드 등)여도 플레이에는 지장 없음
   }

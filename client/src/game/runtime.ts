@@ -1,11 +1,16 @@
 import { Vector3 } from "three";
+import { SPAWN } from "../../../shared/world.ts";
 
 /** 매 프레임 바뀌는 값들. React 상태를 거치지 않고 직접 읽고 쓴다. */
 export const runtime = {
-  pos: new Vector3(0, -4, 0),
+  pos: new Vector3(SPAWN.x, SPAWN.y, SPAWN.z),
   vel: new Vector3(),
-  yaw: 0,
+  yaw: SPAWN.yaw,
   lean: 0,
+  /** 카메라가 바라보는 방위 (PlayerRig가 채운다) — 미니맵이 읽는다. 전방 = (-sin, 0, -cos) */
+  camYaw: 0,
+  /** 출발점에 놓일 때마다 1씩 늘어난다 — 카메라가 해파리 뒤로 다시 자리 잡는다 */
+  spawns: 0,
   /** 0..1 속도 비율 */
   speed: 0,
   whalePos: new Vector3(60, 14, 0),
@@ -25,6 +30,12 @@ export const runtime = {
   followAccum: 0,
   /** 내가 술래인가 (술래잡기 중일 때만) */
   it: false,
+  /** 돌진이 끝나는 시각 (performance.now, ms) */
+  dashUntil: 0,
+  /** 스킬을 다시 쓸 수 있는 시각 (performance.now, ms) — 0이면 바로 쓸 수 있다 */
+  skillReadyAt: 0,
+  /** 빛 끄기를 예측해 둔 시각 — 서버 확인이 올 때까지 미리 어두워진다 */
+  hidePredictedAt: -1e9,
 };
 
 /** 내 해파리의 위치를 셰이더에 전하는 공용 uniform — 지나가면 산호가 은은히 밝아진다 */

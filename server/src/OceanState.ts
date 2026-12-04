@@ -21,6 +21,9 @@ export class Jelly extends Schema {
   @type("string") tagWith = "";
   /** 술래인가 */
   @type("boolean") it = false;
+  /** 술래잡기 스킬: 돌진 중 / 빛을 끈 중 */
+  @type("boolean") dashing = false;
+  @type("boolean") hidden = false;
   /** 인사할 때마다 1씩 늘어난다 (값이 바뀌면 다른 클라이언트가 빛을 재생) */
   @type("uint8") glow = 0;
   /** 0..1 자람 — 촉수와 꼬리빛의 길이 */
